@@ -36,6 +36,45 @@
         <field name="params" eval="{'report': 'aged_payable'}"/>
     </record>
 
+    <!-- Odoo's own list hides the account from people without its accounting roles. -->
+    <record id="view_report_items_list" model="ir.ui.view">
+        <field name="name">account.move.line.accounting.reports.list</field>
+        <field name="model">account.move.line</field>
+        <field name="priority">999</field>
+        <field name="arch" type="xml">
+            <list string="Journal Items" create="0" edit="0" delete="0" action="action_acc_report_entry" type="object">
+                <field name="date"/>
+                <field name="move_name" string="Entry"/>
+                <field name="account_id"/>
+                <field name="partner_id"/>
+                <field name="name"/>
+                <field name="date_maturity" optional="hide"/>
+                <field name="company_currency_id" column_invisible="1"/>
+                <field name="debit" sum="Debit"/>
+                <field name="credit" sum="Credit"/>
+                <field name="balance" sum="Balance" optional="show"/>
+                <field name="parent_state" widget="badge" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_report_items_search" model="ir.ui.view">
+        <field name="name">account.move.line.accounting.reports.search</field>
+        <field name="model">account.move.line</field>
+        <field name="priority">999</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="move_name"/>
+                <field name="account_id"/>
+                <field name="partner_id"/>
+                <field name="name"/>
+                <filter name="by_account" string="Account" context="{'group_by': 'account_id'}"/>
+                <filter name="by_partner" string="Partner" context="{'group_by': 'partner_id'}"/>
+                <filter name="by_month" string="Month" context="{'group_by': 'date:month'}"/>
+            </search>
+        </field>
+    </record>
+
     <record id="view_acc_report_saved_list" model="ir.ui.view">
         <field name="name">acc.report.saved.list</field>
         <field name="model">acc.report.saved</field>

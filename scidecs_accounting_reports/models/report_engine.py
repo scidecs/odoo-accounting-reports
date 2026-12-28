@@ -554,8 +554,14 @@ class AccReportEngine(models.AbstractModel):
             domain.append(("%s_id" % kind, "=", record_id or False))
             if options["report"] not in ("profit_loss", "balance_sheet") and column in (1, 2):
                 domain.append(("debit" if column == 1 else "credit", "!=", 0))
-        return {"type": "ir.actions.act_window", "name": name, "res_model": "account.move.line", "view_mode": "list,form",
-                "views": [(False, "list"), (False, "form")], "domain": domain, "context": {"create": False}, "target": "current"}
+        return self._items_action(name, domain)
+
+    @api.model
+    def _items_action(self, name, domain):
+        ref = lambda key: self.env["ir.model.data"]._xmlid_to_res_id("scidecs_accounting_reports.%s" % key)
+        view = ref("view_report_items_list")
+        return {"type": "ir.actions.act_window", "name": name, "res_model": "account.move.line", "view_mode": "list", "views": [(view, "list")],
+                "search_view_id": [ref("view_report_items_search")], "domain": domain, "context": {"create": False}, "target": "current"}
 
     @api.model
     def open_entry(self, move_id):
@@ -567,9 +573,7 @@ class AccReportEngine(models.AbstractModel):
         if self.env.user.has_group("account.group_account_readonly"):
             return {"type": "ir.actions.act_window", "res_model": "account.move", "res_id": move.id, "view_mode": "form",
                     "views": [(False, "form")], "target": "current"}
-        return {"type": "ir.actions.act_window", "name": move.name if move.name not in (False, "/") else self.env._("Draft"),
-                "res_model": "account.move.line", "view_mode": "list", "views": [(False, "list")], "domain": [("move_id", "=", move.id)],
-                "context": {"create": False}, "target": "current"}
+        return self._items_action(move.name if move.name not in (False, "/") else self.env._("Draft"), [("move_id", "=", move.id)])
 
     # ------------------------------------------------------------------ is there anything to know before using this?
     @api.model

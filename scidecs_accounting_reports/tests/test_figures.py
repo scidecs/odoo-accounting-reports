@@ -10,7 +10,7 @@ from odoo.fields import Command
 from odoo.tests import TransactionCase, tagged
 
 from ..models import report_engine, report_export
-from ..models.compat import OWN_GROUPS_FIELD
+from ..models.compat import ODOO_MAJOR, OWN_GROUPS_FIELD
 from .common import ReportMixin
 
 
@@ -269,6 +269,9 @@ class TestReportFigures(ReportMixin, TransactionCase):
         Engine = self.env["acc.report.engine"]
         for_viewer = Engine.with_user(self.viewer).open_entry(self.sale1.id)
         self.assertEqual(self.env["account.move.line"].with_user(self.viewer).search(for_viewer["domain"]), self.sale1.line_ids)
+        arch = self.env["account.move.line"].with_user(self.viewer).get_view(for_viewer["views"][0][0], "list" if ODOO_MAJOR >= 18 else "tree")["arch"]
+        self.assertIn('name="account_id"', arch)  # Odoo's own list hides it from this role
+        self.assertEqual(self.sale1.line_ids[0].with_user(self.viewer).action_acc_report_entry()["domain"], for_viewer["domain"])
         self.viewer.write({OWN_GROUPS_FIELD: [Command.link(self.env.ref("account.group_account_readonly").id)]})
         self.assertEqual(Engine.with_user(self.viewer).open_entry(self.sale1.id)["res_model"], "account.move")
         with self.assertRaises(AccessError):
