@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_scidecs_accounting_reports_root" name="Accounting Reports" sequence="90"
+              web_icon="scidecs_accounting_reports,static/description/icon.png"/>
+</odoo>
