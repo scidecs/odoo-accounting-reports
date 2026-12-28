@@ -177,6 +177,9 @@ class AccReportEngine(models.AbstractModel):
         digits = self.env.company.currency_id.decimal_places
         for line in data["lines"]:
             line["text"] = [self._as_text(value, column["type"], digits) for value, column in zip(line["cells"], data["columns"])]
+            if line["kind"] in ("account", "entry"):  # a page full of 0.00 is hard to read
+                line["text"] = ["-" if value == 0 and column["type"] == "amount" else text
+                                for value, text, column in zip(line["cells"], line["text"], data["columns"])]
         return data
 
     @api.model
@@ -540,8 +543,8 @@ class AccReportEngine(models.AbstractModel):
             drafts = self.env["account.move"].search_count(domain)
             if drafts:
                 checks.append({"level": "warning", "go": "drafts", "text": self.env._(
-                    "%s entries of this period are still drafts and are not counted.", drafts) if drafts > 1 else self.env._(
-                    "1 entry of this period is still a draft and is not counted.")})
+                    "%s entries are still drafts and are not counted.", drafts) if drafts > 1 else self.env._(
+                    "1 entry is still a draft and is not counted.")})
         if options["report"] in ("balance_sheet", "trial_balance", "general_ledger"):
             suspense = self.env["account.journal"].search([("company_id", "in", self._companies().ids)]).suspense_account_id
             open_accounts = [account for account, values in self._sums(

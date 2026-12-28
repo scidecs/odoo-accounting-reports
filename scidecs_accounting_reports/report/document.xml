@@ -26,8 +26,8 @@
         <t t-call="web.html_container">
             <t t-foreach="docs" t-as="o">
                 <t t-call="web.external_layout">
-                    <div class="page" t-attf-style="font-size: {{'9px' if wide else '11px'}};">
-                        <h2 t-out="report['title']"/>
+                    <div class="page" t-attf-style="font-family: Arial, Helvetica, 'Liberation Sans', sans-serif; font-size: {{'10px' if wide else '12px'}};">
+                        <h2 style="font-family: inherit;" t-out="report['title']"/>
                         <p>
                             <span t-out="report['companies']"/><br/>
                             <span t-out="report['subtitle']"/>, <span t-out="report['currency']"/>

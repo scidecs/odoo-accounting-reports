@@ -10,6 +10,15 @@
         tbody tr:hover { background-color: rgba(128, 128, 128, 0.08); }
         thead th { position: sticky; top: 0; z-index: 1; }
     }
+    @media (max-width: 767.98px) {
+        .o_acc_report_table {
+            font-size: 0.8125rem;
+            th, td { padding: 5px 4px; }
+            th { white-space: normal; }
+            td:first-child, th:first-child { min-width: 120px; }
+        }
+        .o_acc_report_arrow { width: 12px; }
+    }
     .o_acc_report_link { cursor: pointer; }
     .o_acc_report_arrow { display: inline-block; width: 16px; }
 }
