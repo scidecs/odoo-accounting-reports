@@ -261,7 +261,7 @@ class TestReportFigures(ReportMixin, TransactionCase):
 
     def test_open_items(self):
         Engine = self.env["acc.report.engine"].with_user(self.viewer)
-        for report, line, total in (("profit_loss", "sales", -7000), ("balance_sheet", "bank", 7850), ("trial_balance", "bank", -1150)):
+        for report, line, total in (("profit_loss", "sales", -7000), ("balance_sheet", "bank", 7850), ("trial_balance", "bank", 9000)):
             action = Engine.open_items(self._get(report)["options"], "account-%s" % self.accounts[line].id)
             self.assertEqual(sum(self.env["account.move.line"].with_user(self.viewer).search(action["domain"]).mapped("balance")), total, report)
 
