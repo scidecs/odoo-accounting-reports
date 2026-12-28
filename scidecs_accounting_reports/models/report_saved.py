@@ -26,7 +26,7 @@ class AccReportSaved(models.Model):
     _order = "id desc"
 
     name = fields.Char(required=True, readonly=True)
-    report = fields.Char(readonly=True, required=True)
+    report = fields.Char(string="Technical Report", readonly=True, required=True)
     title = fields.Char(string="Report", readonly=True)
     subtitle = fields.Char(string="Period", readonly=True)
     note = fields.Char(string="Handed to", readonly=True)
@@ -91,10 +91,9 @@ class AccReportSaved(models.Model):
     # ------------------------------------------------------------------ read
     def _load(self):
         """The figures as saved, and the engine set to the same companies."""
-        self.ensure_one()
         self.env["acc.report.engine"]._check_user()
         saved = self.sudo().exists()
-        if not saved:
+        if len(saved) != 1:
             raise UserError(self.env._("This copy was deleted."))
         if saved.company_ids - self.env.user.company_ids:
             raise AccessError(self.env._("This copy has figures of a company you have no access to."))

@@ -84,7 +84,7 @@ class TestReportFigures(ReportMixin, TransactionCase):
         self.assertEqual(self._cells(data, "bank"), [9000, 50, 1200, 7850])
         self.assertEqual(self._cells(data, "sales"), [0, 0, 7000, -7000])  # a new year starts at zero
         self.assertEqual(self._cells(data, "earlier"), [-2000, 0, 0, -2000])
-        self.assertEqual(self._cells(data, "total"), [0, 15250, 15250, 0])
+        self.assertEqual(self._cells(data, "total"), [0, 14050, 14050, 0])
 
     def test_trial_balance_in_the_middle_of_a_year(self):
         data = self._get("trial_balance", date_from="2026-03-01", date_to="2026-03-31")

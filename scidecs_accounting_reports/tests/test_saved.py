@@ -2,6 +2,7 @@
 from unittest.mock import patch
 
 from odoo.exceptions import AccessError, UserError
+from odoo.fields import Command
 from odoo.tests import TransactionCase, tagged
 
 from ..models import report_saved
@@ -53,8 +54,8 @@ class TestSavedReports(ReportMixin, TransactionCase):
         self.rent.button_draft()
         figures, entries, _changes = self._changed(saved_id)
         self.assertEqual((figures["net"], list(entries)), ("1,200.00", ["Set to draft"]))
-        self.rent.line_ids.filtered("debit").with_context(check_move_validity=False).debit = 1300
-        self.rent.line_ids.filtered("credit").with_context(check_move_validity=False).credit = 1300
+        debit, credit = self.rent.line_ids.filtered("debit"), self.rent.line_ids.filtered("credit")
+        self.rent.write({"line_ids": [Command.update(debit.id, {"debit": 1300}), Command.update(credit.id, {"credit": 1300})]})
         self.rent.action_post()
         figures, entries, _changes = self._changed(saved_id)
         self.assertEqual((figures["net"], list(entries)), ("-100.00", ["Changed"]))
