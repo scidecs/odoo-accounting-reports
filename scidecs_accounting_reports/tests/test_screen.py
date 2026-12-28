@@ -53,5 +53,9 @@ class TestReportScreen(ReportMixin, HttpCase):
             pick(inputs()[0], "2025-01-01");
             await wait(() => cell("101000 Bank") && cell("101000 Bank").textContent.includes("10,050.00"));
             cell("101000 Bank").cells[0].click();
-            await wait(() => document.querySelectorAll(".o_acc_report_table tr.text-muted").length === 4);
+            const entry = await wait(() => document.querySelectorAll(".o_acc_report_table tr.text-muted").length === 4 && document.querySelector(".o_acc_report_table tr.text-muted"));
+            entry.cells[0].click();
+            await wait(() => document.querySelector(".o_form_view .o_field_widget[name=line_ids]"));
+            document.querySelector(".o_breadcrumb a, .breadcrumb a").click();
+            await wait(() => inputs()[0] && inputs()[0].value === "2025-01-01" && cell("101000 Bank"));
         """, ".o_acc_report h2")

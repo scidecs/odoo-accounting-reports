@@ -19,24 +19,30 @@ class AccReportEngine(models.AbstractModel):
 
     @api.model
     def _data_for_export(self, options, entries=False, saved_id=False):
-        """A report as shown, or as it was saved; with every entry when the person asked for it."""
+        """A report as shown, or as it was saved; with every entry when the person asked for it. Also returns this
+        model set to the companies of the report, for the letterhead and the decimals."""
         if saved_id:
             Saved = self.env["acc.report.saved"]
-            return Saved.browse(Saved._id(saved_id))._load()[0]
+            data, me, _saved = Saved.browse(Saved._id(saved_id))._load()
+            return data, me.env[self._name]
         data = self.get_report(options)
         if not entries or data["options"]["report"] not in LEDGERS:
-            return data
-        lines, left = [], EXPORT_LIMIT
+            return data, self
+        lines, left, by_partner = [], EXPORT_LIMIT, {}
+        if data["options"]["report"].startswith("aged"):
+            for item in self._open_items(data["options"]):
+                by_partner.setdefault("partner-%s" % (item[0].partner_id.id or 0), []).append(item)
         for line in data["lines"]:
             lines.append(line)
             if not line.get("entries"):
                 continue
-            inner, more = self._entries(data["options"], line["id"], 0, left, opening=line["cells"][0] or 0.0)
+            inner, more = self._entries(data["options"], line["id"], 0, left, opening=line["cells"][0] or 0.0,
+                                        open_items=by_partner.get(line["id"]))
             left -= len(inner)
             if more or left <= 0:
                 raise UserError(self.env._("This has more than %s entries. Choose a shorter period, a journal or a partner.", EXPORT_LIMIT))
             lines += inner
-        return self._with_text(dict(data, lines=lines))
+        return self._with_text(dict(data, lines=lines)), self
 
     @api.model
     def _file_name(self, data, extension):
@@ -46,11 +52,11 @@ class AccReportEngine(models.AbstractModel):
     @api.model
     def export_xlsx(self, options, entries=False, saved_id=False):
         self._check_user()
-        data = self._data_for_export(options, entries, saved_id)
+        data, me = self._data_for_export(options, entries, saved_id)
         buffer = io.BytesIO()
         book = xlsxwriter.Workbook(buffer, {"in_memory": True, "strings_to_formulas": False, "strings_to_urls": False})
         sheet = book.add_worksheet(re.sub(r"[\[\]:*?/\\]", "", data["title"])[:31])
-        digits = self.env.company.currency_id.decimal_places
+        digits = me.env.company.currency_id.decimal_places
         amount = "#,##0" + ("." + "0" * digits if digits else "")
         style = lambda **more: book.add_format(dict({"font_name": "Arial", "font_size": 10}, **more))
         head = style(bold=True, bottom=1, align="right")
@@ -78,10 +84,10 @@ class AccReportEngine(models.AbstractModel):
     @api.model
     def export_pdf(self, options, entries=False, saved_id=False):
         self._check_user()
-        data = self._data_for_export(options, entries, saved_id)
+        data, me = self._data_for_export(options, entries, saved_id)
         # The report action is Odoo's own record; the figures were read above with the user's rights.
-        content, _kind = self.env["ir.actions.report"].sudo()._render_qweb_pdf(
-            "scidecs_accounting_reports.action_report_document", self.env.company.ids, data={"report": data})
+        content, _kind = me.env["ir.actions.report"].sudo()._render_qweb_pdf(
+            "scidecs_accounting_reports.action_report_document", me.env.company.ids, data={"report": data})
         return {"name": self._file_name(data, "pdf"), "content": base64.b64encode(content if isinstance(content, bytes) else content.encode()).decode()}
 
 

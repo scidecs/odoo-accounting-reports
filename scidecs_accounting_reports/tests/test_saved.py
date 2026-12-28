@@ -6,6 +6,7 @@ from odoo.fields import Command
 from odoo.tests import TransactionCase, tagged
 
 from ..models import report_saved
+from ..models.compat import ODOO_MAJOR
 from .common import ReportMixin
 
 
@@ -22,9 +23,14 @@ class TestSavedReports(ReportMixin, TransactionCase):
         return self.Saved.save_report(dict({"report": report, "period": "custom", "date_from": "2026-01-01", "date_to": "2026-03-31"}, **options),
                                       "First quarter for the bank", "Harbour Bank")
 
+    def _yesterday(self, saved_id):
+        """In a test everything has the same time stamp."""
+        self.env.cr.execute("UPDATE acc_report_saved SET create_date = create_date - interval '1 day' WHERE id = %s", (saved_id,))
+        self.Saved.browse(saved_id).invalidate_recordset(["create_date"])
+
     def _changed(self, saved_id):
         changes = self.Saved.get_changes(saved_id)
-        return {line["id"]: line["change"] for line in changes["lines"]}, {entry["what"]: entry for entry in changes["entries"]}, changes
+        return {line["line"]: line["change"] for line in changes["lines"]}, {entry["what"]: entry for entry in changes["entries"]}, changes
 
     def test_nothing_changed(self):
         for report in ("profit_loss", "balance_sheet", "trial_balance", "general_ledger", "partner_ledger", "aged_receivable", "aged_payable"):
@@ -38,6 +44,7 @@ class TestSavedReports(ReportMixin, TransactionCase):
 
     def test_entry_added_later(self):
         saved_id = self._save()
+        self._yesterday(saved_id)
         late = self._entry("2026-03-15", rent=250, bank=-250)
         figures, entries, _changes = self._changed(saved_id)
         self.assertEqual(figures["net"], "-250.00")
@@ -60,10 +67,10 @@ class TestSavedReports(ReportMixin, TransactionCase):
         figures, entries, _changes = self._changed(saved_id)
         self.assertEqual((figures["net"], list(entries)), ("-100.00", ["Changed"]))
         self.rent.button_draft()
-        self.rent.date = "2026-04-02"
+        self.rent.write({"name": False if ODOO_MAJOR >= 18 else "/", "date": "2026-04-02"})
         self.rent.action_post()
         figures, entries, _changes = self._changed(saved_id)
-        self.assertEqual((figures["net"], list(entries)), ("1,200.00", ["Moved out of the period"]))
+        self.assertEqual((figures["net"], list(entries)), ("1,200.00", ["Date changed"]))
         self.rent.button_draft()
         self.rent.with_context(force_delete=True).unlink()
         figures, entries, _changes = self._changed(saved_id)
@@ -85,7 +92,7 @@ class TestSavedReports(ReportMixin, TransactionCase):
         line.partner_id = self.customer2
         self.sale1.action_post()
         _figures, _entries, changes = self._changed(saved_id)
-        self.assertEqual({line["id"]: line["change"] for line in changes["lines"]},
+        self.assertEqual({line["line"]: line["change"] for line in changes["lines"] if line["column"] == "Closing"},
                          {"partner-%s" % self.customer.id: "-5,000.00", "partner-%s" % self.customer2.id: "5,000.00"})
         self.assertEqual(len(changes["entries"]), 1)
 
@@ -97,6 +104,68 @@ class TestSavedReports(ReportMixin, TransactionCase):
         self.assertFalse(changes["traced"])
         self.assertTrue(changes["lines"])
         self.assertFalse(changes["entries"])
+
+        with patch.object(report_saved, "TRACE_LIMIT", 6):
+            saved_id = self._save()  # 6 amounts of income and expenses: just enough
+            self.assertTrue(self.Saved.get_changes(saved_id)["traced"])
+            self._entry("2026-03-16", rent=10, bank=-10)
+            self._entry("2026-03-17", rent=-10, bank=10)
+            changes = self.Saved.get_changes(saved_id)
+        self.assertFalse(changes["traced"])  # never "nothing changed" without having looked
+
+    def test_change_in_the_period_beside_it(self):
+        saved_id = self._save(compare="year")
+        self._yesterday(saved_id)
+        self._entry("2025-02-15", rent=500, bank=-500)
+        _figures, entries, changes = self._changed(saved_id)
+        self.assertEqual({(line["line"], line["change"]) for line in changes["lines"] if line["kind"] == "total"},
+                         {("operating", "-500.00"), ("net", "-500.00")})
+        self.assertTrue(all("2025" in line["column"] for line in changes["lines"]))
+        self.assertEqual(list(entries), ["Added"])
+
+    def test_entry_moved_over_the_first_day(self):
+        """Closing stays the same, opening and debit do not."""
+        moved = self._entry("2025-12-30", journal=self.other_journal, machine=400, loan=-400)
+        saved_id = self._save("trial_balance")
+        moved.button_draft()
+        moved.write({"name": False if ODOO_MAJOR >= 18 else "/", "date": "2026-01-02"})
+        moved.action_post()
+        _figures, entries, changes = self._changed(saved_id)
+        machine = {line["column"]: line["change"] for line in changes["lines"] if line["line"] == "account-%s" % self.accounts["machine"].id}
+        self.assertEqual(machine, {"Opening": "-400.00", "Debit": "400.00"})
+        self.assertEqual(list(entries), ["Date changed"])
+
+    def test_due_date_changed(self):
+        saved_id = self._save("aged_receivable")
+        self.sale2.line_ids.filtered("debit").date_maturity = "2026-03-21"
+        _figures, entries, changes = self._changed(saved_id)
+        self.assertEqual({line["column"]: line["change"] for line in changes["lines"] if line["line"] == "total"}, {"Not Due": "-2,000.00", "1 - 30": "2,000.00"})
+        self.assertEqual(list(entries), ["Changed"])
+
+    def test_matched_later(self):
+        """No entry changed, but two that were there already were matched."""
+        payment = self._entry("2026-03-25", bank=5000, debtors=(-5000, self.customer, "2026-03-25"))
+        saved_id = self._save("aged_receivable")
+        (payment.line_ids | self.sale1.line_ids).filtered(lambda line: line.account_id == self.accounts["debtors"]).reconcile()
+        _figures, _entries, changes = self._changed(saved_id)
+        self.assertTrue(changes["lines"])
+        self.assertFalse(changes["entries"])
+        self.assertTrue(changes["traced"] and changes["aged"])
+
+    def test_account_changed(self):
+        saved_id = self._save()
+        self.rent.button_draft()
+        self.rent.line_ids.filtered("debit").account_id = self.accounts["machine"]
+        self.rent.action_post()
+        self.assertEqual(list(self._changed(saved_id)[1]), ["Accounts changed"])
+
+    def test_draft_of_that_time_posted_later(self):
+        draft = self._entry("2026-03-10", post=False, rent=90, bank=-90)
+        saved_id = self._save()
+        self.env.cr.execute("UPDATE account_move SET create_date = create_date - interval '1 day' WHERE id = %s", (draft.id,))
+        draft.invalidate_recordset(["create_date"])
+        draft.action_post()
+        self.assertEqual(list(self._changed(saved_id)[1]), ["Posted, or moved into the report"])
 
     def test_copies_are_final(self):
         saved = self.Saved.browse(self._save())
@@ -132,6 +201,8 @@ class TestSavedReports(ReportMixin, TransactionCase):
             {"report": "profit_loss", "period": "custom", "date_from": "2026-01-01", "date_to": "2026-03-31"}, "Both")
         self.assertEqual(self._cells(self.Saved.get_saved(saved_id), "net"), [4700])
         self.assertFalse(self.Saved.get_changes(saved_id)["lines"])  # compared for both, whatever is ticked now
+        only_second = self.Saved.with_context(allowed_company_ids=second.ids).save_report({"report": "trial_balance"}, "Rentals")
+        self.assertEqual(self.env["acc.report.engine"].with_user(self.viewer)._data_for_export({}, False, only_second)[1].env.company, second)  # its letterhead
         self.viewer.company_ids = self.company
         with self.assertRaises(AccessError):
             self.Saved.get_saved(saved_id)
@@ -140,5 +211,5 @@ class TestSavedReports(ReportMixin, TransactionCase):
         saved_id = self._save()
         self._entry("2026-03-15", rent=250, bank=-250)
         Engine = self.env["acc.report.engine"].with_user(self.viewer)
-        self.assertEqual(self._cells(Engine._data_for_export({}, False, saved_id), "net"), [4000])
+        self.assertEqual(self._cells(Engine._data_for_export({}, False, saved_id)[0], "net"), [4000])
         self.assertTrue(Engine.export_xlsx({}, False, saved_id)["content"])

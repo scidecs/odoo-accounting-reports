@@ -70,7 +70,7 @@
                                             <span class="o_acc_report_arrow"><t t-if="this.canToggle(line)"><t t-if="this.isOpen(line)">&#9662;</t><t t-else="">&#9656;</t></t></span><t t-out="line.name"/>
                                         </td>
                                         <td t-foreach="line.text" t-as="cell" t-key="cell_index" class="text-end">
-                                            <a t-if="line.go and !this.isSaved and cell" href="#" class="text-reset" t-on-click.prevent="() => this.drill(line)"><t t-out="cell"/></a>
+                                            <a t-if="this.canDrill(line, cell_index)" href="#" class="text-reset" t-on-click.prevent="() => this.drill(line, cell_index)"><t t-out="cell"/></a>
                                             <t t-else="" t-out="cell"/>
                                         </td>
                                     </tr>
@@ -80,15 +80,19 @@
                         <p t-if="this.state.data.lines.length lt 2 or !this.state.data.lines.some((line) => line.go)" class="text-muted mt-3">There are no entries in this period yet.</p>
                     </t>
                     <t t-elif="this.state.changes">
-                        <div t-if="!this.state.changes.lines.length and !this.state.changes.entries.length" class="alert alert-success" style="max-width: 1100px;">Nothing changed. The books still give the same figures as this copy.</div>
+                        <div t-if="!this.state.changes.lines.length and !this.state.changes.entries.length" class="alert alert-success" style="max-width: 1100px;">
+                            <t t-if="this.state.changes.traced">Nothing changed. The books still give the same figures as this copy.</t>
+                            <t t-else="">The figures are the same. There are too many entries to compare them one by one.</t>
+                        </div>
                         <t t-else="">
                             <h4 class="mt-2">Figures</h4>
                             <div class="table-responsive">
                                 <table class="o_acc_report_table mb-4">
-                                    <thead><tr class="border-bottom"><th/><th class="text-end">As Saved</th><th class="text-end">Today</th><th class="text-end">Difference</th></tr></thead>
+                                    <thead><tr class="border-bottom"><th/><th t-if="this.state.changes.columns">Column</th><th class="text-end">As Saved</th><th class="text-end">Today</th><th class="text-end">Difference</th></tr></thead>
                                     <tbody>
                                         <tr t-foreach="this.state.changes.lines" t-as="line" t-key="line.id" t-att-class="this.rowClass(line)">
                                             <td><t t-out="line.name"/></td>
+                                            <td t-if="this.state.changes.columns" class="text-muted"><t t-out="line.column"/></td>
                                             <td class="text-end"><t t-out="line.then"/></td>
                                             <td class="text-end"><t t-out="line.now"/></td>
                                             <td class="text-end"><t t-out="line.change"/></td>
@@ -98,7 +102,8 @@
                             </div>
                             <h4>Entries behind it</h4>
                             <p t-if="!this.state.changes.traced" class="text-muted">This report had too many entries to keep them one by one. Only the figures can be compared.</p>
-                            <div t-if="this.state.changes.traced" class="table-responsive">
+                            <p t-if="this.state.changes.traced and !this.state.changes.entries.length" class="text-muted">No entry was changed. <t t-if="this.state.changes.aged">Invoices and payments were matched differently.</t></p>
+                            <div t-if="this.state.changes.traced and this.state.changes.entries.length" class="table-responsive">
                                 <table class="o_acc_report_table">
                                     <thead><tr class="border-bottom"><th>Entry</th><th>What</th><th>Last edited</th><th class="text-end">Effect</th></tr></thead>
                                     <tbody>

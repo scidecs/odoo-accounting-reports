@@ -5,6 +5,7 @@ import { _t } from "@web/core/l10n/translation";
 import { downloadFile } from "@web/core/network/download";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
+import { useSetupAction } from "@web/search/action_hook";
 
 const ENGINE = "acc.report.engine";
 const SAVED = "acc.report.saved";
@@ -46,6 +47,7 @@ export class AccountingReport extends owl.Component {
             withEntries: false,
         });
         this.turn = 0;
+        useSetupAction({ getLocalState: () => ({ options: this.plainOptions }) });
         // Coming back from a list of journal items: show what was there
         const before = this.props.state && this.props.state.options;
         if (before && !this.savedId) {
@@ -144,7 +146,7 @@ export class AccountingReport extends owl.Component {
     }
     get savedText() {
         const saved = this.state.data.saved;
-        const by = _t("Saved by %(name)s on %(date)s", { name: saved.by, date: saved.on.slice(0, 10) });
+        const by = _t("Saved by %(name)s on %(date)s", { name: saved.by, date: saved.on });
         return saved.note ? `${by}. ${_t("Handed to: %s", saved.note)}` : by;
     }
 
@@ -196,12 +198,20 @@ export class AccountingReport extends owl.Component {
             delete this.state.open[line.id];
             return;
         }
-        this.state.open[line.id] = await this.orm.call(ENGINE, "get_entries", [this.plainOptions, line.id]);
+        const turn = this.turn;
+        const entries = await this.orm.call(ENGINE, "get_entries", [this.plainOptions, line.id]);
+        if (turn === this.turn) {
+            this.state.open[line.id] = entries; // not if the period was changed in the meantime
+        }
     }
 
     async more(line) {
+        const turn = this.turn;
         const known = this.state.open[line.id];
         const next = await this.orm.call(ENGINE, "get_entries", [this.plainOptions, line.id, known.lines.length]);
+        if (turn !== this.turn) {
+            return;
+        }
         this.state.open[line.id] = { lines: [...known.lines, ...next.lines], more: next.more };
     }
 
@@ -217,9 +227,13 @@ export class AccountingReport extends owl.Component {
         }
     }
 
-    async drill(line) {
+    canDrill(line, index) {
+        return line.go && !this.isSaved && line.cells[index] && !this.state.data.columns[index].worked_out;
+    }
+
+    async drill(line, index) {
         if (line.go && !this.isSaved) {
-            this.actionService.doAction(await this.orm.call(ENGINE, "open_items", [this.plainOptions, line.id]));
+            this.actionService.doAction(await this.orm.call(ENGINE, "open_items", [this.plainOptions, line.id, index]));
         }
     }
 

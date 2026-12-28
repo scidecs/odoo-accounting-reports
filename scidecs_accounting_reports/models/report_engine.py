@@ -114,6 +114,9 @@ class AccReportEngine(models.AbstractModel):
             raise UserError(self.env._(
                 "The ticked companies use different currencies: %s. Choose companies with the same currency in the company menu.",
                 ", ".join(companies.currency_id.mapped("name"))))
+        if len({(company.fiscalyear_last_month, company.fiscalyear_last_day) for company in companies}) > 1:
+            raise UserError(self.env._(
+                "The fiscal years of the ticked companies end on different days, so their results can't be added up. Choose one of them in the company menu."))
         return companies
 
     # ------------------------------------------------------------------ journal items
@@ -213,7 +216,7 @@ class AccReportEngine(models.AbstractModel):
     def get_filters(self):
         """Choices for the bar above a report."""
         self._check_user()
-        journals = self.env["account.journal"].search([("company_id", "in", self.env.companies.ids)])
+        journals = self.env["account.journal"].search([("company_id", "parent_of", self.env.companies.ids)])  # a branch uses its parent's
         return {"journals": [{"id": journal.id, "name": journal.name} for journal in journals],
                 "titles": self._titles(), "manager": self.env.user.has_group("account.group_account_manager")}
 
@@ -232,7 +235,8 @@ class AccReportEngine(models.AbstractModel):
         label = lambda first, last: format_date(self.env, last) if point else "%s - %s" % (format_date(self.env, first), format_date(self.env, last))
         columns = [{"name": label(*period), "type": "amount"} for period in periods]
         if len(periods) > 1:
-            columns += [{"name": self.env._("Change"), "type": "amount"}, {"name": self.env._("Change %"), "type": "percent"}]
+            columns += [{"name": self.env._("Change"), "type": "amount", "worked_out": True},
+                        {"name": self.env._("Change %"), "type": "percent", "worked_out": True}]
         return columns, periods
 
     @api.model
@@ -402,20 +406,23 @@ class AccReportEngine(models.AbstractModel):
     # ------------------------------------------------------------------ ageing
     @api.model
     def _open_items(self, options, partner=None):
-        """``[(journal item, amount still open on the day, days late)]``. What was paid or matched after that day
-        is added back, so an old date gives the picture of that day."""
+        """``[(journal item, amount still open on the day, days late)]``. What was matched after that day, or with an
+        entry that is not counted, is added back. From Odoo 19 a payment set to draft stays matched."""
         payable = options["report"] == "aged_payable"
         day = fields.Date.to_date(options["date_to"])
         Partial = self.env["account.partial.reconcile"]
         domain = self._domain(options, ("liability_payable" if payable else "asset_receivable",), None, day)
         if partner is not None:
             domain.append(("partner_id", "=", partner or False))
+        states = ("posted", "draft") if options["draft"] else ("posted",)
         items = self.env["account.move.line"].search(domain + [
-            "|", "|", ("reconciled", "=", False), ("matched_debit_ids.max_date", ">", day), ("matched_credit_ids.max_date", ">", day)],
+            "|", "|", "|", "|", ("reconciled", "=", False), ("matched_debit_ids.max_date", ">", day), ("matched_credit_ids.max_date", ">", day),
+            ("matched_debit_ids.debit_move_id.parent_state", "not in", states), ("matched_credit_ids.credit_move_id.parent_state", "not in", states)],
             order="date, id")
         later = {}
-        for field, sign in (("debit_move_id", 1), ("credit_move_id", -1)):
-            for item, amount in Partial._read_group([(field, "in", items.ids), ("max_date", ">", day)], [field], ["amount:sum"]):
+        for field, other, sign in (("debit_move_id", "credit_move_id", 1), ("credit_move_id", "debit_move_id", -1)):
+            for item, amount in Partial._read_group([
+                    (field, "in", items.ids), "|", ("max_date", ">", day), (other + ".parent_state", "not in", states)], [field], ["amount:sum"]):
                 later[item.id] = later.get(item.id, 0.0) + sign * (amount or 0.0)
         found = []
         for item in items:
@@ -425,11 +432,14 @@ class AccReportEngine(models.AbstractModel):
         return found
 
     @api.model
+    def _age_index(self, late):
+        return 0 if late <= 0 else next((i for i, (days, _label) in enumerate(AGES, 1) if late <= days), len(AGES) + 1)
+
+    @api.model
     def _age_cells(self, items):
         cells = [0.0] * (len(AGES) + 3)
         for _item, amount, late in items:
-            index = 0 if late <= 0 else next((i for i, (days, _label) in enumerate(AGES, 1) if late <= days), len(AGES) + 1)
-            cells[index] += amount
+            cells[self._age_index(late)] += amount
             cells[-1] += amount
         return [self._round(cell) for cell in cells]
 
@@ -475,12 +485,12 @@ class AccReportEngine(models.AbstractModel):
         return dict(self._with_text({"columns": columns, "lines": lines}), more=more)
 
     @api.model
-    def _entries(self, options, line_id, offset, limit, opening=None):
+    def _entries(self, options, line_id, offset, limit, opening=None, open_items=None):
         kind, record_id = self._line_target(line_id)
         if options["report"].startswith("aged"):
             if kind != "partner":
                 raise UserError(self.env._("This line has no entries."))
-            items = self._open_items(options, record_id)
+            items = self._open_items(options, record_id) if open_items is None else open_items
             page = items[offset:offset + limit]
             return [self._entry_line(line_id, item, self._age_cells([(item, amount, late)])) for item, amount, late in page], len(items) > offset + limit
         if options["report"] not in ("general_ledger", "partner_ledger"):
@@ -491,11 +501,12 @@ class AccReportEngine(models.AbstractModel):
         domain = self._domain(options, types, options["date_from"], options["date_to"]) + own
         items = Item.search(domain, order="date, id", offset=offset, limit=limit + 1)
         if opening is None:
-            data = getattr(self, "_build_%s" % options["report"])(options)
-            opening = next((line["cells"][0] for line in data["lines"] if line["id"] == line_id), 0.0)
+            first, last = self._column_dates(options, kind, record_id, 0)
+            opening = Item._read_group(self._domain(options, types, first, last) + own, [], ["balance:sum"])[0][0] or 0.0
         running = opening
         if offset:
-            running += sum(Item.search(domain, order="date, id", limit=offset).mapped("balance"))
+            rows_before = Item._search(domain, order="date, id", limit=offset)
+            running += Item._read_group([("id", "in", rows_before)], [], ["balance:sum"])[0][0] or 0.0
         lines = []
         for item in items[:limit]:
             running += item.balance
@@ -512,19 +523,37 @@ class AccReportEngine(models.AbstractModel):
                 "cells": cells, "move_id": item.move_id.id}
 
     @api.model
-    def open_items(self, options, line_id):
-        """The journal items behind a figure, as a normal Odoo list."""
+    def _column_dates(self, options, kind, record_id, column):
+        """First and last day of the entries behind one amount. ``None`` is the beginning of the books."""
+        if options["report"] in ("profit_loss", "balance_sheet"):
+            periods = self._statement_columns(options)[1]
+            if not 0 <= column < len(periods):
+                raise UserError(self.env._("This figure has no entries of its own."))
+            first, last = periods[column]
+            return (None if options["report"] == "balance_sheet" else first), last
+        first, last = fields.Date.to_date(options["date_from"]), fields.Date.to_date(options["date_to"])
+        beginning = None
+        if kind == "account" and self.env["account.account"].browse(record_id).exists().account_type in RESULT_TYPES:
+            beginning = self._fiscal_year(first)[0]  # results start at zero each year
+        return {0: (beginning, first - timedelta(days=1)), 3: (beginning, last)}.get(column, (first, last))
+
+    @api.model
+    def open_items(self, options, line_id, column=0):
+        """The journal items behind one amount, as a normal Odoo list."""
         self._check_user()
         options = self._options(options)
         kind, record_id = self._line_target(line_id)
+        column = column if isinstance(column, int) and not isinstance(column, bool) else 0
         name = self.env._("Journal Items")
         if options["report"].startswith("aged"):
-            domain = [("id", "in", [item.id for item, _amount, _late in self._open_items(options, record_id)])]
+            domain = [("id", "in", [item.id for item, _amount, late in self._open_items(options, record_id)
+                                    if column == len(AGES) + 2 or self._age_index(late) == column])]
         else:
-            statement = options["report"] == "balance_sheet"
             types = PARTNER_TYPES if options["report"] == "partner_ledger" else None
-            domain = self._domain(options, types, None if statement else options["date_from"], options["date_to"])
+            domain = self._domain(options, types, *self._column_dates(options, kind, record_id, column))
             domain.append(("%s_id" % kind, "=", record_id or False))
+            if options["report"] not in ("profit_loss", "balance_sheet") and column in (1, 2):
+                domain.append(("debit" if column == 1 else "credit", "!=", 0))
         return {"type": "ir.actions.act_window", "name": name, "res_model": "account.move.line", "view_mode": "list,form",
                 "views": [(False, "list"), (False, "form")], "domain": domain, "context": {"create": False}, "target": "current"}
 
@@ -546,7 +575,7 @@ class AccReportEngine(models.AbstractModel):
                     "%s entries are still drafts and are not counted.", drafts) if drafts > 1 else self.env._(
                     "1 entry is still a draft and is not counted.")})
         if options["report"] in ("balance_sheet", "trial_balance", "general_ledger"):
-            suspense = self.env["account.journal"].search([("company_id", "in", self._companies().ids)]).suspense_account_id
+            suspense = self.env["account.journal"].search([("company_id", "parent_of", self._companies().ids)]).suspense_account_id
             open_accounts = [account for account, values in self._sums(
                 self._domain(options, None, None, options["date_to"]) + [("account_id", "in", suspense.ids)]).items() if not self._zero(values[2])]
             if open_accounts:

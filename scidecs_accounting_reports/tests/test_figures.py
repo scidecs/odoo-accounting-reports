@@ -1,15 +1,16 @@
 # -*- coding: utf-8 -*-
 import base64
 import io
+import zipfile
 from unittest.mock import patch
-
-import openpyxl
+from xml.etree import ElementTree
 
 from odoo.exceptions import AccessError, UserError
 from odoo.fields import Command
 from odoo.tests import TransactionCase, tagged
 
 from ..models import report_engine, report_export
+from ..models.compat import OWN_GROUPS_FIELD
 from .common import ReportMixin
 
 
@@ -140,6 +141,15 @@ class TestReportFigures(ReportMixin, TransactionCase):
             aged = self._cells(self._get("aged_receivable", date_to=day), "total")[-1]
             self.assertEqual(aged, self._cells(self._get("balance_sheet", date_to=day), "receivable")[0], day)
 
+    def test_ageing_with_a_payment_set_to_draft(self):
+        """From Odoo 19 such a payment stays matched with its invoice."""
+        self._pay("2026-05-10", 5000, self.sale1)
+        payment = self.env["account.move"].search([("date", "=", "2026-05-10")])
+        self.assertEqual(self._cells(self._get("aged_receivable"), "total")[-1], 5000)
+        payment.button_draft()
+        self.assertEqual(self._cells(self._get("aged_receivable"), "total")[-1], 10000)
+        self.assertEqual(self._cells(self._get("balance_sheet"), "receivable"), [10000])
+
     def test_ageing_entries(self):
         options = self._get("aged_receivable", date_to="2026-04-30")["options"]
         page = self.env["acc.report.engine"].with_user(self.viewer).get_entries(options, "partner-%s" % self.customer.id)
@@ -219,7 +229,36 @@ class TestReportFigures(ReportMixin, TransactionCase):
             self.env["acc.report.engine"].with_user(self.viewer).with_context(
                 allowed_company_ids=[self.company.id, other.id]).get_report({"report": "trial_balance"})
 
+    def test_two_fiscal_years(self):
+        other = self._company("Lakeside April")
+        other.write({"fiscalyear_last_month": "3", "fiscalyear_last_day": 31})
+        self.viewer.company_ids |= other
+        with self.assertRaises(UserError):
+            self.env["acc.report.engine"].with_user(self.viewer).with_context(
+                allowed_company_ids=[self.company.id, other.id]).get_report({"report": "balance_sheet"})
+
     # ------------------------------------------------------------------ lists and files
+    def _behind(self, data, line_id, column, field="balance"):
+        action = self.env["acc.report.engine"].with_user(self.viewer).open_items(data["options"], line_id, column)
+        return sum(self.env["account.move.line"].with_user(self.viewer).search(action["domain"]).mapped(field))
+
+    def test_every_amount_opens_its_own_entries(self):
+        account = lambda key: "account-%s" % self.accounts[key].id
+        data = self._get("profit_loss", compare="year")
+        self.assertEqual([self._behind(data, account("sales"), i) for i in (0, 1)], [-7000, -3000])
+        with self.assertRaises(UserError):
+            self._behind(data, account("sales"), 2)
+        data = self._get("balance_sheet", compare="year")
+        self.assertEqual([self._behind(data, account("bank"), i) for i in (0, 1)], [7850, 9000])
+        data = self._get("trial_balance", date_from="2026-03-01", date_to="2026-03-31")
+        for key in ("bank", "sales", "rent"):
+            opening, debit, credit, closing = self._cells(data, key)
+            self.assertEqual([self._behind(data, account(key), 0), self._behind(data, account(key), 1, "debit"),
+                              self._behind(data, account(key), 2, "credit"), self._behind(data, account(key), 3)], [opening, debit, credit, closing], key)
+        data = self._get("aged_receivable", date_to="2026-04-30")
+        line_id = "partner-%s" % self.customer.id
+        self.assertEqual([self._behind(data, line_id, i) for i in range(7)], self._cells(data, line_id))
+
     def test_open_items(self):
         Engine = self.env["acc.report.engine"].with_user(self.viewer)
         for report, line, total in (("profit_loss", "sales", -7000), ("balance_sheet", "bank", 7850), ("trial_balance", "bank", -1150)):
@@ -227,16 +266,25 @@ class TestReportFigures(ReportMixin, TransactionCase):
             self.assertEqual(sum(self.env["account.move.line"].with_user(self.viewer).search(action["domain"]).mapped("balance")), total, report)
 
     def _sheet(self, file):
-        return openpyxl.load_workbook(io.BytesIO(base64.b64decode(file["content"]))).active
+        """The rows of the first sheet, read without a library: ``{first cell: [other cells]}``."""
+        main = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+        with zipfile.ZipFile(io.BytesIO(base64.b64decode(file["content"]))) as book:
+            texts = ["".join(part.text or "" for part in item.iter(main + "t")) for item in ElementTree.fromstring(book.read("xl/sharedStrings.xml"))]
+            sheet = ElementTree.fromstring(book.read("xl/worksheets/sheet1.xml"))
+        self.assertFalse(list(sheet.iter(main + "f")), "no cell may be a formula")
+        rows = []
+        for row in sheet.iter(main + "row"):
+            cells = [(cell.get("t"), cell.find(main + "v")) for cell in row]
+            rows.append([None if value is None else texts[int(value.text)].strip() if kind == "s" else float(value.text) for kind, value in cells])
+        return rows
 
     def test_excel(self):
         Engine = self.env["acc.report.engine"].with_user(self.viewer)
         self.accounts["rent"].name = "=1+1"  # a name must never run as a formula
-        sheet = self._sheet(Engine.export_xlsx(self._get("profit_loss")["options"]))
-        rows = {str(row[0].value).strip(): row[1].value for row in sheet.iter_rows(min_row=5)}
+        rows = {row[0]: row[1] for row in self._sheet(Engine.export_xlsx(self._get("profit_loss")["options"])) if len(row) > 1}
         self.assertEqual((rows["Net Profit"], rows["400000 Sales"], rows["600000 =1+1"]), (4050, 7000, 1200))
         options = self._get("general_ledger")["options"]
-        self.assertGreater(self._sheet(Engine.export_xlsx(options, True)).max_row, self._sheet(Engine.export_xlsx(options)).max_row)
+        self.assertGreater(len(self._sheet(Engine.export_xlsx(options, True))), len(self._sheet(Engine.export_xlsx(options))))
         with patch.object(report_export, "EXPORT_LIMIT", 3), self.assertRaises(UserError):
             Engine.export_xlsx(options, True)
 
@@ -254,5 +302,5 @@ class TestReportFigures(ReportMixin, TransactionCase):
     def test_group_of_the_accountant(self):
         self.assertTrue(self.accountant.has_group("scidecs_accounting_reports.group_report_user"))
         plain = self.env["res.users"].with_context(no_reset_password=True).create({
-            "name": "x", "login": "report_x", "company_id": self.company.id, "company_ids": [Command.set(self.company.ids)]})
+            "name": "x", "login": "report_x", OWN_GROUPS_FIELD: [Command.set([self.env.ref("base.group_user").id])], "company_id": self.company.id, "company_ids": [Command.set(self.company.ids)]})
         self.assertFalse(plain.has_group("scidecs_accounting_reports.group_report_user"))
