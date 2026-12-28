@@ -33,7 +33,7 @@ Choose a period, journals and whether drafts count. Click a name to unfold it, a
 1. Press **Save a Copy** when you hand a report to a bank, an auditor or a partner.
 2. Open it later under **Saved Reports**. *As Saved* shows the report as it was.
 3. *What Changed* compares it with the books of today: the figures that moved, and the entries that were added, edited,
-   set to draft, moved to another period or deleted.
+   set to draft, given another date or deleted. If invoices and payments were only matched differently, it says so.
 
 A copy can't be edited. Only accounting administrators can delete one. Up to 100,000 amounts per copy are kept entry by
 entry; above that only the figures can be compared.
@@ -45,8 +45,8 @@ entry; above that only the figures can be compared.
 - Results that were not closed to equity are shown on the balance sheet as *Results of Earlier Years* and *Result of This
   Year*, so it balances without a closing entry. A closing entry made by hand is counted once.
 - Income and expense accounts open at zero each fiscal year in the trial balance and general ledger.
-- Ageing on a past day adds back what was paid or matched after it.
-- Several companies can be shown together when they use the same currency. Amounts between them are not eliminated.
+- Ageing on a past day adds back what was paid or matched after it, and what was matched with an entry that is not counted.
+- Several companies can be shown together when they use the same currency and the same fiscal year. Amounts between them are not eliminated.
 
 ## Limits to know about
 
