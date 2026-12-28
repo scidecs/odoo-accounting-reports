@@ -557,6 +557,20 @@ class AccReportEngine(models.AbstractModel):
         return {"type": "ir.actions.act_window", "name": name, "res_model": "account.move.line", "view_mode": "list,form",
                 "views": [(False, "list"), (False, "form")], "domain": domain, "context": {"create": False}, "target": "current"}
 
+    @api.model
+    def open_entry(self, move_id):
+        """One entry. Odoo's form shows the debit and credit lines only to its accounting roles; others get them as a list."""
+        self._check_user()
+        move = self.env["account.move"].browse(move_id if isinstance(move_id, int) and not isinstance(move_id, bool) else 0).exists()
+        if not move:
+            raise UserError(self.env._("This entry was deleted."))
+        if self.env.user.has_group("account.group_account_readonly"):
+            return {"type": "ir.actions.act_window", "res_model": "account.move", "res_id": move.id, "view_mode": "form",
+                    "views": [(False, "form")], "target": "current"}
+        return {"type": "ir.actions.act_window", "name": move.name if move.name not in (False, "/") else self.env._("Draft"),
+                "res_model": "account.move.line", "view_mode": "list", "views": [(False, "list")], "domain": [("move_id", "=", move.id)],
+                "context": {"create": False}, "target": "current"}
+
     # ------------------------------------------------------------------ is there anything to know before using this?
     @api.model
     def _checks(self, options):

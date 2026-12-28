@@ -265,6 +265,17 @@ class TestReportFigures(ReportMixin, TransactionCase):
             action = Engine.open_items(self._get(report)["options"], "account-%s" % self.accounts[line].id)
             self.assertEqual(sum(self.env["account.move.line"].with_user(self.viewer).search(action["domain"]).mapped("balance")), total, report)
 
+    def test_open_entry(self):
+        Engine = self.env["acc.report.engine"]
+        for_viewer = Engine.with_user(self.viewer).open_entry(self.sale1.id)
+        self.assertEqual(self.env["account.move.line"].with_user(self.viewer).search(for_viewer["domain"]), self.sale1.line_ids)
+        self.viewer.write({OWN_GROUPS_FIELD: [Command.link(self.env.ref("account.group_account_readonly").id)]})
+        self.assertEqual(Engine.with_user(self.viewer).open_entry(self.sale1.id)["res_model"], "account.move")
+        with self.assertRaises(AccessError):
+            Engine.with_user(self.clerk).open_entry(self.sale1.id)
+        with self.assertRaises(UserError):
+            Engine.with_user(self.viewer).open_entry("1")
+
     def _sheet(self, file):
         """The rows of the first sheet, read without a library: ``{first cell: [other cells]}``."""
         main = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"

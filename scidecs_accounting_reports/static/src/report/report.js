@@ -237,13 +237,8 @@ export class AccountingReport extends owl.Component {
         }
     }
 
-    openMove(id) {
-        return this.actionService.doAction({
-            type: "ir.actions.act_window",
-            res_model: "account.move",
-            res_id: id,
-            views: [[false, "form"]],
-        });
+    async openMove(id) {
+        return this.actionService.doAction(await this.orm.call(ENGINE, "open_entry", [id]));
     }
 
     async pressCheck(check) {
