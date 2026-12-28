@@ -5,7 +5,7 @@ import { _t } from "@web/core/l10n/translation";
 import { downloadFile } from "@web/core/network/download";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
-import { useSetupAction } from "@web/search/action_hook";
+import { keepState } from "./keep_state";
 
 const ENGINE = "acc.report.engine";
 const SAVED = "acc.report.saved";
@@ -47,7 +47,7 @@ export class AccountingReport extends owl.Component {
             withEntries: false,
         });
         this.turn = 0;
-        useSetupAction({ getLocalState: () => ({ options: this.plainOptions }) });
+        keepState(() => ({ options: this.plainOptions }));
         // Coming back from a list of journal items: show what was there
         const before = this.props.state && this.props.state.options;
         if (before && !this.savedId) {
