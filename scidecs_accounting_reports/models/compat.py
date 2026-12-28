@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Small shims so one code base installs on Odoo 18, 19 and 20."""
+"""Small shims so one code base installs on Odoo 17, 18, 19 and 20."""
 from odoo import models, release
 
 ODOO_MAJOR = int(str(release.version_info[0]).split("~")[-1].split(".")[0])
@@ -23,3 +23,6 @@ def sql_constraints(namespace, *specs):
 
 def has_field(env, model, field):
     return field in env[model]._fields
+
+# All groups given to a user directly.
+OWN_GROUPS_FIELD = "group_ids" if ODOO_MAJOR >= 19 else "groups_id"

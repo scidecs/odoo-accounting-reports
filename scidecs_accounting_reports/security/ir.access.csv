@@ -1,2 +1,9 @@
 id,name,model_id,group_id/id,operation,domain
 access_acc_report_usage_settings,acc.report.usage.settings,acc.report.usage.settings,base.group_system,crud,
+access_account_move_report_user,"account.move, reports",account.move,scidecs_accounting_reports.group_report_user,r,
+access_account_move_line_report_user,"account.move.line, reports",account.move.line,scidecs_accounting_reports.group_report_user,r,
+access_account_journal_report_user,"account.journal, reports",account.journal,scidecs_accounting_reports.group_report_user,r,
+access_account_partial_reconcile_report_user,"account.partial.reconcile, reports",account.partial.reconcile,scidecs_accounting_reports.group_report_user,r,
+access_acc_report_saved_report_user,"acc.report.saved, reports",acc.report.saved,scidecs_accounting_reports.group_report_user,r,
+access_acc_report_saved_report_manager,"acc.report.saved, delete",acc.report.saved,account.group_account_manager,rd,
+rule_acc_report_saved_company,acc.report.saved company,acc.report.saved,,crud,"[('company_id', 'in', company_ids)]"

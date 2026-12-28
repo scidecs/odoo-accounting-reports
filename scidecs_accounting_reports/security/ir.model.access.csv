@@ -1,2 +1,8 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_acc_report_usage_settings,acc.report.usage.settings,model_acc_report_usage_settings,base.group_system,1,1,1,1
+access_account_move_report_user,"account.move, reports",account.model_account_move,scidecs_accounting_reports.group_report_user,1,0,0,0
+access_account_move_line_report_user,"account.move.line, reports",account.model_account_move_line,scidecs_accounting_reports.group_report_user,1,0,0,0
+access_account_journal_report_user,"account.journal, reports",account.model_account_journal,scidecs_accounting_reports.group_report_user,1,0,0,0
+access_account_partial_reconcile_report_user,"account.partial.reconcile, reports",account.model_account_partial_reconcile,scidecs_accounting_reports.group_report_user,1,0,0,0
+access_acc_report_saved_report_user,"acc.report.saved, reports",model_acc_report_saved,scidecs_accounting_reports.group_report_user,1,0,0,0
+access_acc_report_saved_report_manager,"acc.report.saved, delete",model_acc_report_saved,account.group_account_manager,1,0,0,1

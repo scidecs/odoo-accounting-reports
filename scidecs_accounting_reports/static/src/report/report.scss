@@ -1,0 +1,18 @@
+.o_acc_report {
+    .o_acc_report_table {
+        width: 100%;
+        max-width: 1100px;
+        th, td { padding: 6px 12px; white-space: nowrap; }
+        td:first-child, th:first-child { white-space: normal; min-width: 220px; width: 100%; }
+        .o_acc_report_total { font-weight: 600; border-top: 1px solid var(--bs-border-color, #ced4da); }
+        .o_acc_report_section { font-weight: 600; }
+        .o_acc_report_total td { padding-top: 10px; padding-bottom: 10px; }
+        tbody tr:hover { background-color: rgba(128, 128, 128, 0.08); }
+        thead th { position: sticky; top: 0; z-index: 1; }
+    }
+    .o_acc_report_link { cursor: pointer; }
+    .o_acc_report_arrow { display: inline-block; width: 16px; }
+}
+@media print {
+    .o_acc_report_bar { display: none !important; }
+}
