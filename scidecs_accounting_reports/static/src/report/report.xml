@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="scidecs_accounting_reports.Report">
+        <div class="o_acc_report d-flex flex-column h-100 bg-view">
+            <div class="o_acc_report_bar d-flex flex-wrap align-items-center gap-2 p-2 border-bottom">
+                <t t-if="!this.isSaved">
+                    <select class="form-select w-auto" aria-label="Period" t-on-change="(ev) => this.set('period', ev.target.value)">
+                        <option t-foreach="this.periods" t-as="choice" t-key="choice[0]" t-att-value="choice[0]" t-att-selected="this.state.options.period === choice[0]"><t t-out="choice[1]"/></option>
+                    </select>
+                    <input t-if="!this.onePoint" type="date" class="form-control w-auto" aria-label="First day" t-att-value="this.state.options.date_from" t-on-change="(ev) => this.setDate('date_from', ev)"/>
+                    <input type="date" class="form-control w-auto" aria-label="Last day" t-att-value="this.state.options.date_to" t-on-change="(ev) => this.setDate('date_to', ev)"/>
+                    <select t-if="this.comparable" class="form-select w-auto" aria-label="Compare with" t-on-change="(ev) => this.set('compare', ev.target.value)">
+                        <option value="none" t-att-selected="this.state.options.compare === 'none'">No comparison</option>
+                        <option value="previous" t-att-selected="this.state.options.compare === 'previous'">Previous period</option>
+                        <option value="year" t-att-selected="this.state.options.compare === 'year'">Same period last year</option>
+                    </select>
+                    <details class="position-relative">
+                        <summary class="btn btn-secondary"><t t-out="this.journalLabel"/></summary>
+                        <div class="position-absolute bg-view border rounded shadow p-2" style="z-index: 10; min-width: 240px; max-height: 320px; overflow: auto;">
+                            <label t-foreach="this.state.filters.journals" t-as="journal" t-key="journal.id" class="d-block py-1">
+                                <input type="checkbox" class="form-check-input me-2" t-att-checked="this.state.options.journal_ids.includes(journal.id)" t-on-change="() => this.toggleJournal(journal.id)"/><t t-out="journal.name"/>
+                            </label>
+                        </div>
+                    </details>
+                    <label class="d-inline-flex align-items-center gap-1 px-1"><input type="checkbox" class="form-check-input mt-0" t-att-checked="this.state.options.draft" t-on-change="(ev) => this.set('draft', ev.target.checked)"/> Include drafts</label>
+                </t>
+                <div t-else="" class="btn-group" role="group" aria-label="Saved report">
+                    <button type="button" class="btn btn-secondary" t-att-class="{ active: this.state.tab === 'report' }" t-on-click="() => this.showTab('report')">As Saved</button>
+                    <button type="button" class="btn btn-secondary" t-att-class="{ active: this.state.tab === 'changes' }" t-on-click="() => this.showTab('changes')">What Changed</button>
+                </div>
+                <div class="ms-md-auto d-flex flex-wrap align-items-center gap-2" t-if="this.state.data">
+                    <label t-if="this.hasEntries" class="d-inline-flex align-items-center gap-1 px-1"><input type="checkbox" class="form-check-input mt-0" t-att-checked="this.state.withEntries" t-on-change="(ev) => { this.state.withEntries = ev.target.checked; }"/> Files with entries</label>
+                    <button type="button" class="btn btn-secondary" t-att-disabled="this.state.busy" t-on-click="() => this.export('xlsx')">Excel</button>
+                    <button type="button" class="btn btn-secondary" t-att-disabled="this.state.busy" t-on-click="() => this.export('pdf')">PDF</button>
+                    <button t-if="!this.isSaved" type="button" class="btn btn-primary" t-on-click="() => { this.state.saving = !this.state.saving; }">Save a Copy</button>
+                </div>
+            </div>
+
+            <div t-if="this.state.saving" class="d-flex flex-wrap align-items-center gap-2 p-2 border-bottom bg-100">
+                <input type="text" class="form-control w-auto flex-grow-1" style="max-width: 320px;" maxlength="120" placeholder="Name, for example: March for the bank" t-att-value="this.state.saveName" t-on-input="(ev) => { this.state.saveName = ev.target.value; }"/>
+                <input type="text" class="form-control w-auto flex-grow-1" style="max-width: 260px;" maxlength="120" placeholder="Handed to (optional)" t-att-value="this.state.saveNote" t-on-input="(ev) => { this.state.saveNote = ev.target.value; }"/>
+                <button type="button" class="btn btn-primary" t-att-disabled="!this.state.saveName.trim()" t-on-click="() => this.save()">Save</button>
+                <span class="text-muted">Later you can see what changed in the books since.</span>
+            </div>
+
+            <div class="flex-grow-1 overflow-auto p-3" t-att-class="{ 'opacity-50': this.state.busy }">
+                <div t-if="this.state.error" class="alert alert-warning" role="alert" t-out="this.state.error"/>
+                <t t-if="this.state.data">
+                    <h2 class="mb-1"><t t-out="this.isSaved ? this.state.data.saved.name : this.state.data.title"/></h2>
+                    <p class="text-muted mb-3">
+                        <t t-if="this.isSaved"><t t-out="this.state.data.title"/>. </t><t t-out="this.state.data.companies"/>. <t t-out="this.state.data.subtitle"/>, <t t-out="this.state.data.currency"/>
+                        <t t-if="this.isSaved"><br/><t t-out="this.savedText"/></t>
+                    </p>
+                    <t t-if="this.state.tab === 'report'">
+                        <div t-foreach="this.state.data.checks" t-as="check" t-key="check_index" t-att-class="this.alertClass(check)" style="max-width: 1100px;">
+                            <t t-out="check.text"/>
+                            <button t-if="check.go and !this.isSaved" type="button" class="btn btn-link p-0 ms-2" t-on-click="() => this.pressCheck(check)">Show them</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="o_acc_report_table">
+                                <thead>
+                                    <tr class="border-bottom">
+                                        <th class="bg-view"/>
+                                        <th t-foreach="this.state.data.columns" t-as="column" t-key="column_index" class="text-end bg-view"><t t-out="column.name"/></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="this.lines" t-as="line" t-key="line.id" t-att-class="this.rowClass(line)">
+                                        <td t-att-style="this.indent(line)" t-att-class="{ o_acc_report_link: this.canToggle(line) || line.move_id || line.more, 'text-primary': line.more }" t-on-click="() => this.press(line)">
+                                            <span class="o_acc_report_arrow"><t t-if="this.canToggle(line)"><t t-if="this.isOpen(line)">&#9662;</t><t t-else="">&#9656;</t></t></span><t t-out="line.name"/>
+                                        </td>
+                                        <td t-foreach="line.text" t-as="cell" t-key="cell_index" class="text-end">
+                                            <a t-if="this.canDrill(line, cell_index)" href="#" class="text-reset" t-on-click.prevent="() => this.drill(line, cell_index)"><t t-out="cell"/></a>
+                                            <t t-else="" t-out="cell"/>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p t-if="this.state.data.lines.length lt 2 or !this.state.data.lines.some((line) => line.go)" class="text-muted mt-3">There are no entries in this period yet.</p>
+                    </t>
+                    <t t-elif="this.state.changes">
+                        <div t-if="!this.state.changes.lines.length and !this.state.changes.entries.length" class="alert alert-success" style="max-width: 1100px;">
+                            <t t-if="this.state.changes.traced">Nothing changed. The books still give the same figures as this copy.</t>
+                            <t t-else="">The figures are the same. There are too many entries to compare them one by one.</t>
+                        </div>
+                        <t t-else="">
+                            <h4 class="mt-2">Figures</h4>
+                            <div class="table-responsive">
+                                <table class="o_acc_report_table mb-4">
+                                    <thead><tr class="border-bottom"><th/><th t-if="this.state.changes.columns">Column</th><th class="text-end">As Saved</th><th class="text-end">Today</th><th class="text-end">Difference</th></tr></thead>
+                                    <tbody>
+                                        <tr t-foreach="this.state.changes.lines" t-as="line" t-key="line.id" t-att-class="this.rowClass(line)">
+                                            <td><t t-out="line.name"/></td>
+                                            <td t-if="this.state.changes.columns" class="text-muted"><t t-out="line.column"/></td>
+                                            <td class="text-end"><t t-out="line.then"/></td>
+                                            <td class="text-end"><t t-out="line.now"/></td>
+                                            <td class="text-end"><t t-out="line.change"/></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <h4>Entries behind it</h4>
+                            <p t-if="!this.state.changes.traced" class="text-muted">This report had too many entries to keep them one by one. Only the figures can be compared.</p>
+                            <p t-if="this.state.changes.traced and !this.state.changes.entries.length" class="text-muted">No entry was changed. <t t-if="this.state.changes.aged">Invoices and payments were matched differently.</t></p>
+                            <div t-if="this.state.changes.traced and this.state.changes.entries.length" class="table-responsive">
+                                <table class="o_acc_report_table">
+                                    <thead><tr class="border-bottom"><th>Entry</th><th>What</th><th>Last edited</th><th class="text-end">Effect</th></tr></thead>
+                                    <tbody>
+                                        <tr t-foreach="this.state.changes.entries" t-as="entry" t-key="entry_index" class="border-bottom align-top">
+                                            <td>
+                                                <a t-if="entry.move_id" href="#" t-on-click.prevent="() => this.openMove(entry.move_id)"><t t-out="entry.name"/></a>
+                                                <t t-else="" t-out="entry.name"/>
+                                                <span class="text-muted ms-2"><t t-out="entry.date"/></span>
+                                            </td>
+                                            <td><t t-out="entry.what"/></td>
+                                            <td class="text-muted"><t t-out="entry.by"/> <t t-out="entry.on"/></td>
+                                            <td class="text-end">
+                                                <div t-foreach="entry.effects" t-as="effect" t-key="effect_index"><t t-out="effect.name"/>: <t t-out="effect.change"/></div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                <p t-if="this.state.changes.more" class="text-muted">And <t t-out="this.state.changes.more"/> more entries.</p>
+                            </div>
+                        </t>
+                    </t>
+                </t>
+            </div>
+        </div>
+    </t>
+</templates>

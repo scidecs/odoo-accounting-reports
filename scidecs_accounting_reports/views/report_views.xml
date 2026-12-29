@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_profit_loss" model="ir.actions.client">
+        <field name="name">Profit and Loss</field>
+        <field name="tag">scidecs_accounting_reports.report</field>
+        <field name="params" eval="{'report': 'profit_loss'}"/>
+    </record>
+    <record id="action_report_balance_sheet" model="ir.actions.client">
+        <field name="name">Balance Sheet</field>
+        <field name="tag">scidecs_accounting_reports.report</field>
+        <field name="params" eval="{'report': 'balance_sheet'}"/>
+    </record>
+    <record id="action_report_trial_balance" model="ir.actions.client">
+        <field name="name">Trial Balance</field>
+        <field name="tag">scidecs_accounting_reports.report</field>
+        <field name="params" eval="{'report': 'trial_balance'}"/>
+    </record>
+    <record id="action_report_general_ledger" model="ir.actions.client">
+        <field name="name">General Ledger</field>
+        <field name="tag">scidecs_accounting_reports.report</field>
+        <field name="params" eval="{'report': 'general_ledger'}"/>
+    </record>
+    <record id="action_report_partner_ledger" model="ir.actions.client">
+        <field name="name">Partner Ledger</field>
+        <field name="tag">scidecs_accounting_reports.report</field>
+        <field name="params" eval="{'report': 'partner_ledger'}"/>
+    </record>
+    <record id="action_report_aged_receivable" model="ir.actions.client">
+        <field name="name">Aged Receivable</field>
+        <field name="tag">scidecs_accounting_reports.report</field>
+        <field name="params" eval="{'report': 'aged_receivable'}"/>
+    </record>
+    <record id="action_report_aged_payable" model="ir.actions.client">
+        <field name="name">Aged Payable</field>
+        <field name="tag">scidecs_accounting_reports.report</field>
+        <field name="params" eval="{'report': 'aged_payable'}"/>
+    </record>
+
+    <!-- Odoo's own list hides the account from people without its accounting roles. -->
+    <record id="view_report_items_list" model="ir.ui.view">
+        <field name="name">account.move.line.accounting.reports.list</field>
+        <field name="model">account.move.line</field>
+        <field name="priority">999</field>
+        <field name="arch" type="xml">
+            <tree string="Journal Items" create="0" edit="0" delete="0" action="action_acc_report_entry" type="object">
+                <field name="date"/>
+                <field name="move_name" string="Entry"/>
+                <field name="account_id"/>
+                <field name="partner_id"/>
+                <field name="name"/>
+                <field name="date_maturity" optional="hide"/>
+                <field name="company_currency_id" column_invisible="1"/>
+                <field name="debit" sum="Debit"/>
+                <field name="credit" sum="Credit"/>
+                <field name="balance" sum="Balance" optional="show"/>
+                <field name="parent_state" widget="badge" optional="hide"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_report_items_search" model="ir.ui.view">
+        <field name="name">account.move.line.accounting.reports.search</field>
+        <field name="model">account.move.line</field>
+        <field name="priority">999</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="move_name"/>
+                <field name="account_id"/>
+                <field name="partner_id"/>
+                <field name="name"/>
+                <filter name="by_account" string="Account" context="{'group_by': 'account_id'}"/>
+                <filter name="by_partner" string="Partner" context="{'group_by': 'partner_id'}"/>
+                <filter name="by_month" string="Month" context="{'group_by': 'date:month'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_acc_report_saved_list" model="ir.ui.view">
+        <field name="name">acc.report.saved.list</field>
+        <field name="model">acc.report.saved</field>
+        <field name="arch" type="xml">
+            <tree string="Saved Reports" create="0" edit="0" action="action_open" type="object">
+                <field name="name"/>
+                <field name="title"/>
+                <field name="subtitle"/>
+                <field name="note"/>
+                <field name="user_id" widget="many2one_avatar_user"/>
+                <field name="create_date" string="Saved on"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_acc_report_saved_kanban" model="ir.ui.view">
+        <field name="name">acc.report.saved.kanban</field>
+        <field name="model">acc.report.saved</field>
+        <field name="arch" type="xml">
+            <kanban create="0" edit="0" action="action_open" type="object">
+                <templates>
+                    <t t-name="kanban-box"><div class="oe_kanban_global_click">
+                        <field name="name" class="fw-bold"/>
+                        <field name="title"/>
+                        <field name="subtitle" class="text-muted"/>
+                    </div></t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_acc_report_saved_search" model="ir.ui.view">
+        <field name="name">acc.report.saved.search</field>
+        <field name="model">acc.report.saved</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="note"/>
+                <filter name="mine" string="Saved by Me" domain="[('user_id', '=', uid)]"/>
+                <filter name="by_report" string="Report" context="{'group_by': 'title'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_acc_report_saved" model="ir.actions.act_window">
+        <field name="name">Saved Reports</field>
+        <field name="res_model">acc.report.saved</field>
+        <field name="view_mode">tree,kanban</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Keep a report when you hand it over</p>
+            <p>Press Save a Copy on any report. Open the copy later to see it as it was, and what changed in the books since.</p>
+        </field>
+    </record>
+</odoo>
