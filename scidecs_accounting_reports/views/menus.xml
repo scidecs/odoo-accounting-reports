@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_scidecs_accounting_reports_root" name="Accounting Reports" sequence="61" groups="group_report_user"
+              web_icon="scidecs_accounting_reports,static/description/icon.png"/>
+    <menuitem id="menu_acc_report_statements" name="Statements" parent="menu_scidecs_accounting_reports_root" sequence="10"/>
+    <menuitem id="menu_acc_report_ledgers" name="Ledgers" parent="menu_scidecs_accounting_reports_root" sequence="20"/>
+    <menuitem id="menu_acc_report_aged" name="Ageing" parent="menu_scidecs_accounting_reports_root" sequence="30"/>
+    <menuitem id="menu_acc_report_saved" name="Saved Reports" parent="menu_scidecs_accounting_reports_root" action="action_acc_report_saved" sequence="40"/>
+    <menuitem id="menu_report_profit_loss" name="Profit and Loss" parent="menu_acc_report_statements" action="action_report_profit_loss" sequence="10"/>
+    <menuitem id="menu_report_balance_sheet" name="Balance Sheet" parent="menu_acc_report_statements" action="action_report_balance_sheet" sequence="20"/>
+    <menuitem id="menu_report_trial_balance" name="Trial Balance" parent="menu_acc_report_ledgers" action="action_report_trial_balance" sequence="30"/>
+    <menuitem id="menu_report_general_ledger" name="General Ledger" parent="menu_acc_report_ledgers" action="action_report_general_ledger" sequence="40"/>
+    <menuitem id="menu_report_partner_ledger" name="Partner Ledger" parent="menu_acc_report_ledgers" action="action_report_partner_ledger" sequence="50"/>
+    <menuitem id="menu_report_aged_receivable" name="Aged Receivable" parent="menu_acc_report_aged" action="action_report_aged_receivable" sequence="60"/>
+    <menuitem id="menu_report_aged_payable" name="Aged Payable" parent="menu_acc_report_aged" action="action_report_aged_payable" sequence="70"/>
+</odoo>
