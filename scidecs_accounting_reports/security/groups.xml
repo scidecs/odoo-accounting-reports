@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="group_report_user" model="res.groups">
+        <field name="name">Accounting Reports: View</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="comment">Sees the financial statements and every journal entry behind them, salaries included. Can't change an entry.</field>
+    </record>
+    <record id="account.group_account_manager" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('group_report_user'))]"/>
+    </record>
+    <record id="account.group_account_readonly" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('group_report_user'))]"/>
+    </record>
+    <function model="res.groups" name="_acc_report_group_heading"/>
+</odoo>

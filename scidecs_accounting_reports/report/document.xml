@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="paperformat_document" model="report.paperformat">
+        <field name="name">Accounting Reports: A4</field>
+        <field name="format">A4</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">40</field>
+        <field name="margin_bottom">20</field>
+        <field name="margin_left">7</field>
+        <field name="margin_right">7</field>
+        <field name="header_line" eval="False"/>
+        <field name="header_spacing">35</field>
+        <field name="dpi">90</field>
+    </record>
+
+    <record id="action_report_document" model="ir.actions.report">
+        <field name="name">Accounting Report</field>
+        <field name="model">res.company</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">scidecs_accounting_reports.document</field>
+        <field name="paperformat_id" ref="paperformat_document"/>
+    </record>
+
+    <template id="document">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page" t-attf-style="font-family: Arial, Helvetica, 'Liberation Sans', sans-serif; font-size: {{'10px' if wide else '12px'}};">
+                        <h2 style="font-family: inherit;" t-out="report['title']"/>
+                        <p>
+                            <span t-out="report['companies']"/><br/>
+                            <span t-out="report['subtitle']"/>, <span t-out="report['currency']"/>
+                        </p>
+                        <t t-foreach="report['checks']" t-as="check">
+                            <p t-if="check['level'] != 'info'"><strong>Note: </strong><span t-out="check['text']"/></p>
+                        </t>
+                        <table class="table table-sm table-borderless" style="width: 100%;">
+                            <thead>
+                                <tr style="border-bottom: 1px solid #333333;">
+                                    <th/>
+                                    <th t-foreach="report['columns']" t-as="column" class="text-end" t-out="column['name']"/>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="report['lines']" t-as="line"
+                                    t-attf-style="page-break-inside: avoid; {{'font-weight: bold; border-top: 1px solid #999999;' if line['kind'] == 'total' else 'font-weight: bold;' if line['kind'] == 'section' else 'color: #555555;' if line['kind'] == 'entry' else ''}}">
+                                    <td t-attf-style="padding: 2px 4px 2px {{4 + 12 * max(line['level'] - 1, 0)}}px;" t-out="line['name']"/>
+                                    <td t-foreach="line['text']" t-as="cell" class="text-end text-nowrap" style="padding: 2px 4px;" t-out="cell"/>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <p style="color: #777777;">Printed on <span t-out="printed_on"/></p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>
